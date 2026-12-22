@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: |cfff58cbaDesignated Divine Intervention|r
+## Notes: Paladin: choose a primary and backup Divine Intervention target and keep a DDI macro for them. Options: /ddi
+## Author: pasta-up
+## Version: dev
+## SavedVariablesPerCharacter: DDI_CharDB
+## X-Website: https://github.com/pasta-up/designated-divine-intervention
+
+Core.lua
+UI.lua

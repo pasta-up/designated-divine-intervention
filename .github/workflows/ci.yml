@@ -1,0 +1,26 @@
+# Offline checks on every PR (and when called by release.yml). What they cover: DETAILS.md.
+name: ci
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1 and zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1 zip unzip
+      - name: Run checks
+        run: bash tests/run.sh
+      - name: Upload test build # downloadable from the run page; TOC version "test"
+        uses: actions/upload-artifact@v4
+        with:
+          name: DesignatedDivineIntervention-test-forever
+          path: _release/DesignatedDivineIntervention-test-forever.zip
+          if-no-files-found: error
