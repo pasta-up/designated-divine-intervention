@@ -23,7 +23,7 @@ echo "== Package build"
 _script/package.sh test >/dev/null || status=1
 zip="_release/$ADDON-test-forever.zip"
 unzip -p "$zip" "$ADDON/$ADDON.toc" | grep -q '^## Version: test' || { echo "FAIL: packaged TOC version"; status=1; }
-for f in Core.lua UI.lua; do unzip -l "$zip" | grep -q "$ADDON/$f" || { echo "FAIL: zip lacks $f"; status=1; }; done
+for f in Core.lua UI.lua Options.lua; do unzip -l "$zip" | grep -q "$ADDON/$f" || { echo "FAIL: zip lacks $f"; status=1; }; done
 
 [ "$status" -eq 0 ] && echo "All checks passed" || echo "Some checks FAILED"
 exit "$status"

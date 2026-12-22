@@ -1,4 +1,4 @@
--- Designated Divine Intervention: settings, group tracking, prompt decisions, the macro and /ddi. Details: DETAILS.md
+-- Designated Divine Intervention: saved options, group tracking, prompt decisions, the macro and /ddi. Details: DETAILS.md
 local ADDON, DDI = ...
 DDI.name = ADDON
 
@@ -150,6 +150,10 @@ function DDI.Schedule(reason)
     end)
 end
 
+local function refreshSettings()
+    if DDI.UI and DDI.UI.RefreshSettings then DDI.UI.RefreshSettings() end
+end
+
 -- Macro ------------------------------------------------------------------------
 
 function DDI.MacroBody(spell, primary, backup)
@@ -194,7 +198,46 @@ function DDI.SetDesignation(primary, backup)
     if backup == primary then backup = nil end
     DDI.db.primary, DDI.db.backup = primary, backup
     DDI.WriteMacro()
+    refreshSettings()
     DDI.Print(("designated DI: primary %s, backup %s"):format(primary or "none", backup or "none"))
+end
+
+-- Options (shared by the settings page and /ddi) ----------------------------------
+
+DDI.TOGGLES = { roster = "onRoster", instance = "onInstance", askchange = "askChange" }
+
+function DDI.SetOption(key, value)
+    DDI.db[key] = value and true or false
+    refreshSettings()
+end
+
+function DDI.SetDelay(n)
+    n = tonumber(n)
+    if not n or n < 0 or n > 30 then return false end
+    DDI.db.delay = math.floor(n + 0.5)
+    refreshSettings()
+    return true
+end
+
+function DDI.RenameMacro(name)
+    name = (name or ""):match("^%s*(.-)%s*$")
+    if name == "" or #name > 16 or name:find("[\"\\]") then
+        DDI.Print("macro name must be 1-16 characters, without quotes or backslashes.")
+        refreshSettings()
+        return false
+    end
+    if name == DDI.db.macroName then return true end
+    local old = DDI.db.macroName
+    DDI.db.macroName = name
+    refreshSettings()
+    if DDI.WriteMacro(old) then DDI.Print("macro renamed to '" .. name .. "'.") end
+    return true
+end
+
+function DDI.ResetOptions()
+    for k, v in pairs(DDI.DEFAULTS) do if k ~= "macroName" then DDI.db[k] = v end end
+    DDI.Print("options reset.")
+    refreshSettings()
 end
 
 -- /ddi -------------------------------------------------------------------------
@@ -213,18 +256,12 @@ function DDI.Status()
 end
 
 local HELP = {
+    "/ddi - open the settings page",
     "/ddi set - pick primary and backup",
     "/ddi check - run the prompt now",
-    "/ddi clear - forget primary and backup",
-    "/ddi roster on|off - prompt on group/raid changes",
-    "/ddi instance on|off - prompt on entering an instance",
-    "/ddi askchange on|off - ask to change even when the designation is valid",
-    "/ddi delay <seconds> - roster quiet time before prompting (0-30)",
-    "/ddi macro [name] - rewrite the macro, or rename it",
-    "/ddi reset - restore default options (keeps primary/backup)",
+    "/ddi status - show the designation and options in chat",
+    "Shortcuts: /ddi clear, roster|instance|askchange on|off, delay <0-30>, macro [name], reset",
 }
-
-local TOGGLES = { roster = "onRoster", instance = "onInstance", askchange = "askChange" }
 
 function DDI.Slash(msg)
     local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
@@ -234,42 +271,36 @@ function DDI.Slash(msg)
         return
     end
     local db = DDI.db
-    if cmd == "" or cmd == "help" or cmd == "status" then
-        DDI.Status()
+    if cmd == "" or cmd == "config" or cmd == "settings" or cmd == "options" then
+        DDI.UI.OpenSettings()
+    elseif cmd == "help" then
         for _, line in ipairs(HELP) do DDI.Print(line) end
+    elseif cmd == "status" then
+        DDI.Status()
     elseif cmd == "set" or cmd == "select" or cmd == "change" then
         DDI.UI.OpenSelector()
     elseif cmd == "check" then
         if not IsInGroup() then DDI.Print("you are not in a group.") else DDI.Check("manual") end
     elseif cmd == "clear" then
         DDI.SetDesignation(nil, nil)
-    elseif TOGGLES[cmd] then
-        local key, a = TOGGLES[cmd], arg:lower()
-        if a == "on" then db[key] = true elseif a == "off" then db[key] = false
-        elseif a == "" then db[key] = not db[key]
+    elseif DDI.TOGGLES[cmd] then
+        local key, a = DDI.TOGGLES[cmd], arg:lower()
+        if a == "on" then DDI.SetOption(key, true) elseif a == "off" then DDI.SetOption(key, false)
+        elseif a == "" then DDI.SetOption(key, not db[key])
         else DDI.Print("usage: /ddi " .. cmd .. " on|off") return end
         DDI.Print(cmd .. " " .. onOff(db[key]))
     elseif cmd == "delay" then
-        local n = tonumber(arg)
-        if not n or n < 0 or n > 30 then DDI.Print("usage: /ddi delay <0-30>") return end
-        db.delay = n
-        DDI.Print("delay " .. n .. "s")
+        if DDI.SetDelay(arg) then DDI.Print("delay " .. db.delay .. "s") else DDI.Print("usage: /ddi delay <0-30>") end
     elseif cmd == "macro" then
         if arg == "" then
             if DDI.WriteMacro() then DDI.Print("macro '" .. db.macroName .. "' written.") end
-        elseif #arg > 16 or arg:find("[\"\\]") then
-            DDI.Print("macro name must be 16 characters or fewer, without quotes or backslashes.")
         else
-            local old = db.macroName
-            db.macroName = arg
-            if DDI.WriteMacro(old) then DDI.Print("macro renamed to '" .. arg .. "'.") end
+            DDI.RenameMacro(arg)
         end
     elseif cmd == "reset" then
-        for k, v in pairs(DDI.DEFAULTS) do if k ~= "macroName" then db[k] = v end end
-        DDI.Print("options reset.")
-        DDI.Status()
+        DDI.ResetOptions()
     else
-        DDI.Print("unknown command '" .. cmd .. "', type /ddi for help.")
+        DDI.Print("unknown command '" .. cmd .. "', type /ddi help.")
     end
 end
 
