@@ -12,6 +12,10 @@ local function widget()
         if k == "Hide" then return function(s) s.shown = false end end
         if k == "IsShown" then return function(s) return s.shown end end
         if k == "SetChecked" then return function(s, v) s.checked = v and true or false end end
+        if k == "GetChecked" then return function(s) return s.checked end end
+        if k == "GetText" then return function(s) return s.text end end
+        if k == "HasFocus" then return function() return false end end
+        if k == "GetID" then return function() return 42 end end
         if k == "SetText" then return function(s, v) s.text = v end end
         if k == "SetScript" then return function(s, ev, fn) s.scripts[ev] = fn end end
         if k == "CreateFontString" then return function() return widget() end end
@@ -57,6 +61,12 @@ StaticPopupDialogs = {}
 function StaticPopup_Show(which, text) W.popups[#W.popups + 1] = { which = which, text = text } end
 function StaticPopup_Hide() end
 SlashCmdList = {}
+W.settingsOpened = {}
+Settings = {
+    RegisterCanvasLayoutCategory = function(frame, name) W.category = widget(); W.categoryName = name; return W.category end,
+    RegisterAddOnCategory = function(cat) W.registered = cat end,
+    OpenToCategory = function(id) W.settingsOpened[#W.settingsOpened + 1] = id end,
+}
 -- macros
 function GetMacroIndexByName(name) for i, m in ipairs(W.macros) do if m.name == name then return i end end return 0 end
 function GetNumMacros() return 0, #W.macros end
@@ -80,6 +90,7 @@ setParty({})
 local ns = {}
 assert(loadfile("DesignatedDivineIntervention/Core.lua"))("DesignatedDivineIntervention", ns)
 assert(loadfile("DesignatedDivineIntervention/UI.lua"))("DesignatedDivineIntervention", ns)
+assert(loadfile("DesignatedDivineIntervention/Options.lua"))("DesignatedDivineIntervention", ns)
 local DDI = ns
 local fire = function(event, ...) eventFrame.scripts.OnEvent(eventFrame, event, ...) end
 fire("ADDON_LOADED", "DesignatedDivineIntervention")
@@ -87,6 +98,28 @@ fire("PLAYER_LOGIN")
 check(DDI.enabled, "enabled for a Paladin")
 check(DDI.db.macroName == "DDI" and DDI.db.onRoster and DDI.db.onInstance and DDI.db.askChange, "defaults")
 check(SlashCmdList.DDI ~= nil and SLASH_DDI1 == "/ddi", "/ddi registered")
+check(W.registered == W.category and W.categoryName == "Designated Divine Intervention", "settings page registered")
+
+-- Settings page: /ddi opens it; defaults prompt on group/raid and instance changes
+local S = DDI.UI.settings
+SlashCmdList.DDI("")
+check(#W.settingsOpened == 1 and W.settingsOpened[1] == 42, "/ddi opens the settings page")
+check(S.onRoster.checked and S.onInstance.checked and S.askChange.checked, "prompt checkboxes on by default")
+check(S.macroName.text == "DDI" and S.delayText.text == "3 s", "settings show macro name and delay")
+S.onRoster:SetChecked(false); S.onRoster.scripts.OnClick(S.onRoster)
+check(DDI.db.onRoster == false, "unticking group/raid prompt saves it")
+S.onRoster:SetChecked(true); S.onRoster.scripts.OnClick(S.onRoster)
+check(DDI.db.onRoster == true, "ticking it again")
+S.onInstance:SetChecked(false); S.onInstance.scripts.OnClick(S.onInstance)
+check(DDI.db.onInstance == false, "unticking instance prompt saves it")
+S.onInstance:SetChecked(true); S.onInstance.scripts.OnClick(S.onInstance)
+S.delayPlus.scripts.OnClick(); S.delayPlus.scripts.OnClick()
+check(DDI.db.delay == 5 and S.delayText.text == "5 s", "delay + button")
+S.delayMinus.scripts.OnClick(); S.delayMinus.scripts.OnClick()
+check(DDI.db.delay == 3, "delay - button")
+for _ = 1, 5 do S.delayMinus.scripts.OnClick() end
+check(DDI.db.delay == 0, "delay floors at 0")
+DDI.SetDelay(3)
 
 local function lastPopup() return W.popups[#W.popups] end
 local PRI = { name = "Holly", class = "PRIEST" }
@@ -137,6 +170,7 @@ DDI.UI.Pick("backup", "Bark")
 check(DDI.UI.Save(), "save")
 check(DDI.db.primary == "Tide" and DDI.db.backup == "Bark", "designation stored")
 check(#W.macros == 1 and W.macros[1].name == "DDI" and W.macros[1].perChar, "per-character macro created")
+check(S.primary.text == "Primary: Tide" and S.backup.text == "Backup: Bark", "settings page shows the designation")
 check(W.macros[1].body:find("[@Tide,help,nodead] Divine Intervention; [@Bark,help,nodead]", 1, true), "macro body written")
 
 -- Save needs a backup when more than one candidate
@@ -201,13 +235,15 @@ check(W.macros[1].body:find("Tide", 1, true), "macro not edited in combat")
 W.inCombat = false; fire("PLAYER_REGEN_ENABLED")
 check(W.macros[1].body:find("[@Holly,", 1, true) and #W.popups == n + 1, "macro + prompt after combat")
 
--- Rename macro keeps one macro
-DDI.Slash("macro DivInt")
+-- Rename macro keeps one macro (through the settings edit box)
+S.macroName:SetText("DivInt"); S.macroName.scripts.OnEnterPressed(S.macroName)
 check(#W.macros == 1 and W.macros[1].name == "DivInt" and DDI.db.macroName == "DivInt", "macro renamed in place")
 DDI.Slash("delay 5"); check(DDI.db.delay == 5, "delay set")
 DDI.Slash("delay 99"); check(DDI.db.delay == 5, "delay out of range ignored")
-DDI.Slash("reset"); check(DDI.db.delay == 3 and DDI.db.onInstance and DDI.db.primary == "Holly", "reset keeps designation")
-DDI.Slash("clear"); check(DDI.db.primary == nil and W.macros[1].body:find("/ddi set", 1, true), "clear")
+S.macroName:SetText("bad\"name"); S.macroName.scripts.OnEnterPressed(S.macroName)
+check(DDI.db.macroName == "DivInt" and S.macroName.text == "DivInt", "invalid macro name refused")
+S.reset.scripts.OnClick(); check(DDI.db.delay == 3 and DDI.db.onInstance and DDI.db.primary == "Holly", "reset keeps designation")
+S.clear.scripts.OnClick(); check(DDI.db.primary == nil and W.macros[1].body:find("/ddi set", 1, true), "clear")
 
 -- No candidates: chat note instead of a popup
 reset(); setParty({ WAR }); n = #W.popups
@@ -222,6 +258,8 @@ check(DDI.lastSig == nil, "left group resets roster")
 W.playerClass = "MAGE"; fire("PLAYER_LOGIN")
 DDI.Slash("set")
 check(not DDI.enabled and W.chat[#W.chat]:find("Paladins only", 1, true), "non-Paladin disabled")
+DDI.UI.RefreshSettings()
+check(S.notice.shown and not S.controls.shown, "settings page shows Paladin-only notice")
 
 print(("%d passed, %d failed"):format(passed, failures))
 os.exit(failures == 0 and 0 or 1)

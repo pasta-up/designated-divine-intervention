@@ -8,6 +8,7 @@
   2. No primary set: "Please select designated DI". Designated member absent: prompt to select a new designated DI. Otherwise: ask whether to change.
   3. The picker lists group members of the resurrection classes (Priest, Paladin, Shaman, Druid); you pick a primary and a backup.
   4. Macro: cast DI on the primary if not dead, else on the backup.
-  5. All options go through `/ddi`.
+  5. All options live in a real settings page (`Options.lua`, Settings API with InterfaceOptions fallback), and bare `/ddi` opens it. Subcommands are shortcuts only.
+  6. By default, the group/raid-change and instance prompts are on, and each one can be turned off in the settings page.
 - WoW constraints: CreateMacro/EditMacro are blocked in combat (queued until PLAYER_REGEN_ENABLED). Macro bodies are limited to 255 characters. DI can't target yourself.
-- Not tested in game yet: the Forever client APIs (BasicFrameTemplateWithInset, `C_Spell.GetSpellName`/`GetSpellInfo`, DI spell 19752) are assumed from the classic client.
+- Not tested in game yet: the Forever client APIs (Settings.RegisterCanvasLayoutCategory/OpenToCategory, BasicFrameTemplateWithInset, `C_Spell.GetSpellName`/`GetSpellInfo`, DI spell 19752) are assumed from the classic client.
